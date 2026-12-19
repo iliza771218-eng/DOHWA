@@ -1,15 +1,4 @@
-<!doctype html>
-<html lang="ko">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>도화 AI</title>
-</head>
-<body>
-  <h1>도화 가족 AI</h1>
-  <p>배포 확인 화면입니다.</p>
-</body>
-</html><!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
@@ -18,47 +7,108 @@
   <link rel="manifest" href="/manifest.json" />
   <title>도화 가족 AI</title>
   <style>
-    body { margin: 0; font-family: sans-serif; background: #f8fafc; display: flex; flex-direction: column; height: 100vh; }
-    header { background: #111827; color: #fff; padding: 14px 16px; font-weight: bold; }
-    #chat { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-    .msg { max-width: 80%; padding: 10px 14px; border-radius: 14px; line-height: 1.4; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: sans-serif; background: #f8fafc; display: flex; flex-direction: column; height: 100dvh; }
+    header { background: #111827; color: #fff; padding: 12px 14px; font-weight: bold; display: flex; justify-content: space-between; align-items: center; }
+    header button { background: #374151; color: #fff; border: 0; border-radius: 8px; padding: 6px 10px; font-size: 12px; }
+    #chat { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .msg { max-width: 82%; padding: 10px 14px; border-radius: 14px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
     .me { background: #111827; color: #fff; align-self: flex-end; }
     .bot { background: #e5e7eb; color: #111827; align-self: flex-start; }
+    .chips { display: flex; gap: 6px; padding: 0 10px 8px; overflow-x: auto; background: #fff; }
+    .chips button { flex: 0 0 auto; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 999px; padding: 6px 10px; font-size: 12px; }
     form { display: flex; gap: 8px; padding: 10px; background: #fff; border-top: 1px solid #e5e7eb; }
     input { flex: 1; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 16px; }
-    button { padding: 0 18px; border: 0; border-radius: 10px; background: #111827; color: #fff; font-weight: bold; }
+    button.send { padding: 0 16px; border: 0; border-radius: 10px; background: #111827; color: #fff; font-weight: bold; }
   </style>
 </head>
 <body>
-  <header>도화 가족 AI</header>
-  <div id="chat">
-    <div class="msg bot">안녕하세요! 도화 화면이 준비됐어요. 무엇을 도와드릴까요?</div>
+  <header>
+    <span>도화 가족 AI (무료 모드)</span>
+    <button type="button" id="reset">대화 지우기</button>
+  </header>
+  <div id="chat"></div>
+  <div class="chips">
+    <button type="button" data-q="메모 ">메모</button>
+    <button type="button" data-q="도움말">도움말</button>
+    <button type="button" data-q="오늘 할 일">오늘 할 일</button>
   </div>
   <form id="form">
-    <input id="input" placeholder="메시지를 입력하세요" autocomplete="off" />
-    <button type="submit">전송</button>
+    <input id="input" placeholder="메모나 질문을 입력하세요" autocomplete="off" />
+    <button class="send" type="submit">전송</button>
   </form>
   <script>
+    const KEY = 'dohwa_chat_v1';
+    const chat = document.getElementById('chat');
     const form = document.getElementById('form');
     const input = document.getElementById('input');
-    const chat = document.getElementById('chat');
-    const addMsg = (text, who) => {
+    const resetBtn = document.getElementById('reset');
+
+    const load = () => JSON.parse(localStorage.getItem(KEY) || '[]');
+    const save = (list) => localStorage.setItem(KEY, JSON.stringify(list.slice(-100)));
+
+    const render = () => {
+      const list = load();
+      chat.innerHTML = '';
+      if (!list.length) {
+        addDom('안녕하세요! API 없이 0원으로 쓰는 도화예요.\n"메모 내용"으로 저장하거나 "도움말"을 눌러보세요.', 'bot');
+        return;
+      }
+      list.forEach((m) => addDom(m.text, m.who));
+      chat.scrollTop = chat.scrollHeight;
+    };
+
+    const addDom = (text, who) => {
       const div = document.createElement('div');
       div.className = 'msg ' + who;
       div.textContent = text;
       chat.appendChild(div);
-      chat.scrollTop = chat.scrollHeight;
     };
+
+    const replyFor = (text) => {
+      const t = text.trim();
+      if (t === '도움말') return '• 메모 OO : 기기에 메모 남기기\n• 오늘 할 일 : 저장된 메모 보기\n• 대화 지우기 : 위 버튼으로 초기화';
+      if (t.startsWith('메모 ')) {
+        const memo = t.slice(3).trim();
+        const memos = JSON.parse(localStorage.getItem('dohwa_memos') || '[]');
+        memos.push(memo);
+        localStorage.setItem('dohwa_memos', JSON.stringify(memos));
+        return '메모 저장 완료: ' + memo;
+      }
+      if (t === '오늘 할 일') {
+        const memos = JSON.parse(localStorage.getItem('dohwa_memos') || '[]');
+        return memos.length ? '저장된 메모:\n- ' + memos.join('\n- ') : '아직 저장된 메모가 없어요. "메모 내용"으로 적어보세요.';
+      }
+      return '기록했어요: "' + t + '"\n(무료 모드라 이 폰에 안전하게 보관돼요.)';
+    };
+
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const text = input.value.trim();
       if (!text) return;
-      addMsg(text, 'me');
+      const list = load();
+      list.push({ text, who: 'me' });
+      list.push({ text: replyFor(text), who: 'bot' });
+      save(list);
       input.value = '';
-      setTimeout(() => addMsg('메시지 확인했어요: "' + text + '" (다음 단계에서 AI 답변을 연결해요)', 'bot'), 250);
+      render();
     });
+
+    document.querySelectorAll('.chips button').forEach((b) => {
+      b.addEventListener('click', () => {
+        input.value = b.dataset.q;
+        input.focus();
+      });
+    });
+
+    resetBtn.addEventListener('click', () => {
+      localStorage.removeItem(KEY);
+      localStorage.removeItem('dohwa_memos');
+      render();
+    });
+
+    render();
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   </script>
 </body>
 </html>
-
