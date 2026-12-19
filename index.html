@@ -17,8 +17,8 @@
     .me { background: #111827; color: #fff; align-self: flex-end; }
     .bot { background: #e5e7eb; color: #111827; align-self: flex-start; }
     .bot svg { display: block; width: 190px; height: auto; margin-top: 6px; }
-    .chips { display: flex; gap: 6px; padding: 0 10px 8px; overflow-x: auto; background: #fff; }
-    .chips button { flex: 0 0 auto; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 999px; padding: 6px 10px; font-size: 12px; }
+    .chips { display: flex; gap: 6px; padding: 0 10px 8px; overflow-x: auto; background: #fff; align-items: center; }
+    .chips button, .chips a { flex: 0 0 auto; border: 1px solid #cbd5e1; background: #f8fafc; color: #111827; text-decoration: none; border-radius: 999px; padding: 6px 10px; font-size: 12px; }
     form { display: flex; gap: 8px; padding: 10px; background: #fff; border-top: 1px solid #e5e7eb; }
     input { flex: 1; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 16px; }
     button.send { padding: 0 16px; border: 0; border-radius: 10px; background: #111827; color: #fff; font-weight: bold; }
@@ -26,7 +26,7 @@
 </head>
 <body>
   <header>
-    <span>도화 가족 AI (0원 대화형)</span>
+    <span>도화 가족 AI (0원 도형+메모)</span>
     <div class="actions">
       <button type="button" id="memoListBtn">메모함</button>
       <button type="button" id="reset">대화 지우기</button>
@@ -34,19 +34,22 @@
   </header>
   <div id="chat"></div>
   <div class="chips">
-    <button type="button" data-send="안녕">안녕</button>
-    <button type="button" data-send="그려줘 나비">나비 그리기</button>
-    <button type="button" data-send="오늘 할 일">오늘 할 일</button>
-    <button type="button" data-q="메모 ">메모 쓰기</button>
-    <button type="button" data-send="힘들어">힘들어</button>
-    <button type="button" data-send="도움말">도움말</button>
+    <button type="button" data-send="그려줘 나비">나비</button>
+    <button type="button" data-send="그려줘 집">집</button>
+    <button type="button" data-send="그려줘 하트">하트</button>
+    <button type="button" data-send="그려줘 별">별</button>
+    <button type="button" data-send="그려줘 꽃">꽃</button>
+    <button type="button" data-send="그려줘 강아지">강아지</button>
+    <button type="button" data-send="도형 목록">도형 목록</button>
+    <button type="button" data-q="찾아줘 ">위키</button>
+    <a href="https://gemini.google.com/" target="_blank" rel="noopener">Gemini</a>
   </div>
   <form id="form">
-    <input id="input" placeholder="대화하거나 메모·그림을 남겨보세요" autocomplete="off" />
+    <input id="input" placeholder="예: 그려줘 하트, 그려줘 세모, 메모 장보기" autocomplete="off" />
     <button class="send" type="submit">전송</button>
   </form>
   <script>
-    const KEY = 'dohwa_chat_v3';
+    const KEY = 'dohwa_chat_v6';
     const MEMO_KEY = 'dohwa_memos_v1';
     const chat = document.getElementById('chat');
     const form = document.getElementById('form');
@@ -54,19 +57,61 @@
     const resetBtn = document.getElementById('reset');
     const memoListBtn = document.getElementById('memoListBtn');
 
-    const BUTTERFLY_SVG = `
-      <svg viewBox="0 0 220 150" xmlns="http://www.w3.org/2000/svg" aria-label="나비 그림">
-        <path d="M106 74 C60 16, 12 36, 28 84 C38 112, 76 106, 106 86 Z" fill="#93c5fd" stroke="#1e3a8a" stroke-width="3"/>
-        <path d="M114 74 C160 16, 208 36, 192 84 C182 112, 144 106, 114 86 Z" fill="#93c5fd" stroke="#1e3a8a" stroke-width="3"/>
-        <path d="M106 86 C72 94, 52 132, 82 138 C100 142, 108 114, 108 94 Z" fill="#fde68a" stroke="#92400e" stroke-width="3"/>
-        <path d="M114 86 C148 94, 168 132, 138 138 C120 142, 112 114, 112 94 Z" fill="#fde68a" stroke="#92400e" stroke-width="3"/>
-        <circle cx="64" cy="68" r="10" fill="#fff" opacity="0.85"/>
-        <circle cx="156" cy="68" r="10" fill="#fff" opacity="0.85"/>
-        <ellipse cx="110" cy="86" rx="6" ry="34" fill="#111827"/>
-        <path d="M107 53 Q94 28 82 26" fill="none" stroke="#111827" stroke-width="3" stroke-linecap="round"/>
-        <path d="M113 53 Q126 28 138 26" fill="none" stroke="#111827" stroke-width="3" stroke-linecap="round"/>
-      </svg>
-    `;
+    const SHAPES = {
+      butterfly: {
+        label: '나비',
+        svg: `<svg viewBox="0 0 220 150" xmlns="http://www.w3.org/2000/svg"><path d="M106 74 C60 16, 12 36, 28 84 C38 112, 76 106, 106 86 Z" fill="#93c5fd" stroke="#1e3a8a" stroke-width="3"/><path d="M114 74 C160 16, 208 36, 192 84 C182 112, 144 106, 114 86 Z" fill="#93c5fd" stroke="#1e3a8a" stroke-width="3"/><path d="M106 86 C72 94, 52 132, 82 138 C100 142, 108 114, 108 94 Z" fill="#fde68a" stroke="#92400e" stroke-width="3"/><path d="M114 86 C148 94, 168 132, 138 138 C120 142, 112 114, 112 94 Z" fill="#fde68a" stroke="#92400e" stroke-width="3"/><circle cx="64" cy="68" r="10" fill="#fff" opacity="0.85"/><circle cx="156" cy="68" r="10" fill="#fff" opacity="0.85"/><ellipse cx="110" cy="86" rx="6" ry="34" fill="#111827"/><path d="M107 53 Q94 28 82 26" fill="none" stroke="#111827" stroke-width="3" stroke-linecap="round"/><path d="M113 53 Q126 28 138 26" fill="none" stroke="#111827" stroke-width="3" stroke-linecap="round"/></svg>`
+      },
+      house: {
+        label: '집',
+        svg: `<svg viewBox="0 0 220 160" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="128" width="220" height="32" fill="#bbf7d0"/><rect x="52" y="74" width="116" height="58" fill="#fef3c7" stroke="#92400e" stroke-width="3"/><polygon points="38,78 110,24 182,78" fill="#f87171" stroke="#7f1d1d" stroke-width="3"/><rect x="96" y="96" width="28" height="36" rx="3" fill="#b45309" stroke="#78350f" stroke-width="2.5"/><rect x="64" y="88" width="22" height="22" rx="2" fill="#bae6fd" stroke="#0369a1" stroke-width="2"/><rect x="134" y="88" width="22" height="22" rx="2" fill="#bae6fd" stroke="#0369a1" stroke-width="2"/><circle cx="186" cy="34" r="14" fill="#fde047"/></svg>`
+      },
+      heart: {
+        label: '하트',
+        svg: `<svg viewBox="0 0 180 160" xmlns="http://www.w3.org/2000/svg"><path d="M90 142 C20 96, 14 40, 52 28 C72 22, 85 35, 90 46 C95 35, 108 22, 128 28 C166 40, 160 96, 90 142 Z" fill="#fb7185" stroke="#9f1239" stroke-width="4"/></svg>`
+      },
+      star: {
+        label: '별',
+        svg: `<svg viewBox="0 0 180 170" xmlns="http://www.w3.org/2000/svg"><polygon points="90,14 114,62 167,69 128,106 138,158 90,133 42,158 52,106 13,69 66,62" fill="#facc15" stroke="#a16207" stroke-width="4" stroke-linejoin="round"/></svg>`
+      },
+      flower: {
+        label: '꽃',
+        svg: `<svg viewBox="0 0 180 180" xmlns="http://www.w3.org/2000/svg"><line x1="90" y1="100" x2="90" y2="170" stroke="#16a34a" stroke-width="6"/><circle cx="90" cy="52" r="24" fill="#f9a8d4"/><circle cx="126" cy="78" r="24" fill="#f9a8d4"/><circle cx="112" cy="118" r="24" fill="#f9a8d4"/><circle cx="68" cy="118" r="24" fill="#f9a8d4"/><circle cx="54" cy="78" r="24" fill="#f9a8d4"/><circle cx="90" cy="88" r="20" fill="#fde047" stroke="#ca8a04" stroke-width="3"/></svg>`
+      },
+      circle: {
+        label: '원',
+        svg: `<svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg"><circle cx="80" cy="80" r="56" fill="#60a5fa" stroke="#1d4ed8" stroke-width="5"/></svg>`
+      },
+      square: {
+        label: '네모',
+        svg: `<svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg"><rect x="26" y="26" width="108" height="108" rx="10" fill="#34d399" stroke="#047857" stroke-width="5"/></svg>`
+      },
+      triangle: {
+        label: '세모',
+        svg: `<svg viewBox="0 0 180 160" xmlns="http://www.w3.org/2000/svg"><polygon points="90,20 162,142 18,142" fill="#c084fc" stroke="#6b21a8" stroke-width="5" stroke-linejoin="round"/></svg>`
+      },
+      cloud: {
+        label: '구름',
+        svg: `<svg viewBox="0 0 220 130" xmlns="http://www.w3.org/2000/svg"><path d="M56 104 H168 A30 30 0 0 0 172 44 A42 42 0 0 0 92 36 A32 32 0 0 0 56 104 Z" fill="#e0f2fe" stroke="#0284c7" stroke-width="4" stroke-linejoin="round"/></svg>`
+      },
+      dog: {
+        label: '강아지',
+        svg: `<svg viewBox="0 0 200 170" xmlns="http://www.w3.org/2000/svg"><ellipse cx="52" cy="76" rx="20" ry="36" fill="#d97706" stroke="#78350f" stroke-width="3"/><ellipse cx="148" cy="76" rx="20" ry="36" fill="#d97706" stroke="#78350f" stroke-width="3"/><circle cx="100" cy="88" r="50" fill="#fef3c7" stroke="#78350f" stroke-width="3.5"/><circle cx="80" cy="78" r="6" fill="#111827"/><circle cx="120" cy="78" r="6" fill="#111827"/><ellipse cx="100" cy="96" rx="9" ry="6" fill="#111827"/><path d="M84 112 Q100 126 116 112" fill="none" stroke="#111827" stroke-width="3.5" stroke-linecap="round"/></svg>`
+      }
+    };
+
+    const SHAPE_RULES = [
+      { key: 'butterfly', re: /나비/ },
+      { key: 'house', re: /집/ },
+      { key: 'heart', re: /하트|심장/ },
+      { key: 'star', re: /별/ },
+      { key: 'flower', re: /꽃/ },
+      { key: 'dog', re: /강아지|멍멍|찹쌀/ },
+      { key: 'cloud', re: /구름/ },
+      { key: 'circle', re: /원|동그라미/ },
+      { key: 'square', re: /네모|사각형|정사각형/ },
+      { key: 'triangle', re: /세모|삼각형/ }
+    ];
 
     const load = () => JSON.parse(localStorage.getItem(KEY) || '[]');
     const save = (list) => localStorage.setItem(KEY, JSON.stringify(list.slice(-120)));
@@ -77,9 +122,9 @@
       const div = document.createElement('div');
       div.className = 'msg ' + item.who;
       div.appendChild(document.createTextNode(item.text));
-      if (item.kind === 'butterfly') {
+      if (item.shape && SHAPES[item.shape]) {
         const wrap = document.createElement('div');
-        wrap.innerHTML = BUTTERFLY_SVG;
+        wrap.innerHTML = SHAPES[item.shape].svg;
         div.appendChild(wrap.firstElementChild);
       }
       chat.appendChild(div);
@@ -89,14 +134,12 @@
       const list = load();
       chat.innerHTML = '';
       if (!list.length) {
-        addDom({ text: '안녕! 나는 0원으로 쓰는 도화야.\n인사·잡담·계산·메모는 물론 "그려줘 나비"로 간단 그림도 띄워줄게.', who: 'bot' });
+        addDom({ text: '안녕! 나비·집·하트·별·꽃·강아지·구름·원·네모·세모까지 다 그릴 수 있어.', who: 'bot' });
         return;
       }
       list.forEach(addDom);
       chat.scrollTop = chat.scrollHeight;
     };
-
-    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
     const tryCalc = (t) => {
       const clean = t.replace(/,/g, '').replace(/x/gi, '*').replace(/÷/g, '/');
@@ -104,92 +147,85 @@
       try {
         const val = Function('"use strict"; return (' + clean + ')')();
         return Number.isFinite(val) ? '계산 결과는 ' + val + ' 이야.' : null;
-      } catch {
-        return null;
-      }
+      } catch { return null; }
     };
 
-    const replyFor = (raw) => {
+    const searchWiki = async (query) => {
+      const q = encodeURIComponent(query.trim());
+      const res = await fetch(`https://ko.wikipedia.org/api/rest_v1/page/summary/${q}`);
+      if (!res.ok) throw new Error('not found');
+      const data = await res.json();
+      if (!data.extract) throw new Error('empty');
+      return `${data.title} 요약:\n${data.extract.slice(0, 320)}${data.extract.length > 320 ? '...' : ''}`;
+    };
+
+    const replyLocal = (raw) => {
       const t = raw.trim();
-
-      if (t === '도움말') {
-        return { text: '쓸 수 있는 말:\n• 그려줘 나비 (0원 그림)\n• 메모 할일내용 / 메모 지우기 1 / 오늘 할 일\n• 가족, 찹쌀이, 고양이, 피곤해, 날씨, 시간\n• 12500*3 같은 간단 계산' };
+      if (t === '도형 목록' || t === '도움말') {
+        const names = Object.values(SHAPES).map((s) => s.label).join(', ');
+        return { text: `그릴 수 있는 도형: ${names}\n예: "그려줘 세모", "하트 그려줘"\n메모: "메모 내용", "메모 지우기 1", "오늘 할 일"` };
       }
-
-      if (/나비/.test(t) && /그려|그림|보여/.test(t)) {
-        return { text: '0원 캔버스 모드로 나비 한 마리 띄워봤어!', kind: 'butterfly' };
+      if (/그려|그림|도형|보여/.test(t) || Object.values(SHAPES).some((s) => t === s.label)) {
+        const hit = SHAPE_RULES.find((r) => r.re.test(t));
+        if (hit) return { text: `${SHAPES[hit.key].label} 그려봤어!`, shape: hit.key };
       }
-
       if (t.startsWith('메모 ') && !t.startsWith('메모 지우기')) {
         const memo = t.slice(3).trim();
-        if (!memo) return { text: '메모 뒤에 내용을 같이 적어줘! 예: 메모 장보기' };
-        const memos = loadMemos();
-        memos.push(memo);
-        saveMemos(memos);
-        return { text: '저장했어! (' + memos.length + '번째) "' + memo + '"' };
+        if (!memo) return { text: '메모 뒤에 내용을 적어줘!' };
+        const memos = loadMemos(); memos.push(memo); saveMemos(memos);
+        return { text: `저장했어! (${memos.length}번째) "${memo}"` };
       }
-
       if (t.startsWith('메모 지우기')) {
         const idx = parseInt(t.replace('메모 지우기', '').trim(), 10) - 1;
         const memos = loadMemos();
-        if (isNaN(idx) || idx < 0 || idx >= memos.length) return { text: '몇 번째 메모를 지울지 적어줘. 예: 메모 지우기 1' };
-        const removed = memos.splice(idx, 1)[0];
-        saveMemos(memos);
-        return { text: '지웠어: "' + removed + '"' };
+        if (isNaN(idx) || idx < 0 || idx >= memos.length) return { text: '예: 메모 지우기 1' };
+        const removed = memos.splice(idx, 1)[0]; saveMemos(memos);
+        return { text: `지웠어: "${removed}"` };
       }
-
       if (t === '오늘 할 일' || t === '메모함') {
         const memos = loadMemos();
-        if (!memos.length) return { text: '저장된 메모가 아직 없어. "메모 내용"으로 남겨봐!' };
-        return { text: '저장된 메모:\n' + memos.map((m, i) => (i + 1) + '. ' + m).join('\n') };
+        return { text: memos.length ? '저장된 메모:\n' + memos.map((m, i) => `${i + 1}. ${m}`).join('\n') : '저장된 메모가 없어.' };
       }
-
       const calc = tryCalc(t);
       if (calc) return { text: calc };
-
-      if (/안녕|하이|헬로|반가|도화야/.test(t)) return { text: pick(['안녕! 오늘 하루 어땠어?', '부르셨어요? 도화 여기 있어요!', '반가워! 뭐부터 얘기할까?']) };
-      if (/찹쌀|강아지|고양이|미용|가위/.test(t)) return { text: pick(['집사·미용 이야기는 언제든 환영이야! 오늘 연습이나 산책 메모 남길까?', '찹쌀이랑 고양이 이야기 들으니 기분 좋다. 챙길 일정 있으면 "메모 "로 남겨줘.']) };
-      if (/가족|남편|딸|언니|동생|여행/.test(t)) return { text: pick(['가족 얘기구나. 준비물이나 약속 시간 있으면 메모해둘까?', '같이 움직일 일정이 있으면 "메모 "로 적어두면 덜 잊어버려.']) };
-      if (/날씨|기온|비|눈/.test(t)) return { text: '실시간 날씨는 인터넷 연결이 필요한 영역이라 여기서 바로 확인하긴 어려워. 대신 우산·외투 챙길 메모를 남길까?' };
-      if (/힘들|지쳐|피곤|짜증|우울|잠/.test(t)) return { text: pick(['오늘 진짜 고생 많았어. 잠깐 물 한 잔 마시고 쉬자.', '다 떠안으려 하지 마. 당장 해야 할 것 하나만 메모해둘까?']) };
-      if (/고마|감사|최고|잘했/.test(t)) return { text: pick(['별말씀을! 언제든 또 불러줘.', '기분 좋다. 다음엔 더 똑똑하게 챙겨볼게!']) };
-      if (/시간|몇시|날짜|오늘/.test(t)) return { text: '지금은 ' + new Date().toLocaleString('ko-KR') + ' 이야.' };
-      if (/잘자|굿나잇|자러/.test(t)) return { text: '오늘도 수고 많았어. 푹 자고 내일 봐!' };
-      if (/그림|일러스트|그려/.test(t)) return { text: '0원 모드에서는 "그려줘 나비" 같은 간단 그림만 띄울 수 있어. 실사나 복잡한 그림은 Gemini 대화창에서 만들어서 저장해 쓰는 쪽이 훨씬 좋아!' };
-      if (t.endsWith('?') || t.endsWith('？') || /뭐|어디|언제|왜|어떻게/.test(t)) {
-        return { text: pick(['실시간 검색이 없는 0원 모드라 단정은 어려워. 결정할 선택지 두 개만 적어주면 비교해볼게!', '그 질문은 메모해둘까, 아니면 Gemini 대화창에 물어볼까?']) };
-      }
-
-      return { text: pick(['"' + t + '"라고 했구나. 기억해둘 일이면 "메모 ' + t + '"로 남겨줘!', '응, 들었어! 할 일로 남길까, 그냥 지나갈까?']) };
+      if (/안녕|하이|반가|도화야/.test(t)) return { text: '안녕! 도화 여기 있어. 어떤 도형이나 메모를 꺼내볼까?' };
+      return null;
     };
 
-    const sendText = (text) => {
+    const sendText = async (text) => {
       const clean = text.trim();
       if (!clean) return;
       const list = load();
       list.push({ text: clean, who: 'me' });
-      const rep = replyFor(clean);
-      list.push({ text: rep.text, who: 'bot', kind: rep.kind || null });
+      save(list);
+      render();
+
+      const local = replyLocal(clean);
+      if (local) {
+        list.push({ text: local.text, who: 'bot', shape: local.shape || null });
+        save(list); render(); return;
+      }
+
+      const query = clean.startsWith('찾아줘 ') ? clean.slice(4).trim() : clean;
+      try {
+        const summary = await searchWiki(query);
+        list.push({ text: summary, who: 'bot' });
+      } catch {
+        list.push({ text: `"${clean}"는 위키에서 못 찾았어. "도형 목록"을 눌러서 도형을 불러봐!`, who: 'bot' });
+      }
       save(list);
       render();
     };
 
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      sendText(input.value);
-      input.value = '';
-    });
-
+    form.addEventListener('submit', (e) => { e.preventDefault(); sendText(input.value); input.value = ''; });
     document.querySelectorAll('.chips button').forEach((b) => {
       b.addEventListener('click', () => {
         if (b.dataset.send) sendText(b.dataset.send);
         else if (b.dataset.q) { input.value = b.dataset.q; input.focus(); }
       });
     });
-
     memoListBtn.addEventListener('click', () => sendText('오늘 할 일'));
     resetBtn.addEventListener('click', () => { localStorage.removeItem(KEY); render(); });
-
     render();
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   </script>
