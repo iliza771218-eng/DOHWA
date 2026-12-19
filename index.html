@@ -16,7 +16,6 @@
     .msg { max-width: 88%; padding: 10px 14px; border-radius: 14px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
     .me { background: #111827; color: #fff; align-self: flex-end; }
     .bot { background: #e5e7eb; color: #111827; align-self: flex-start; }
-    .bot canvas, .bot svg { display: block; width: 100%; max-width: 280px; height: auto; margin-top: 8px; border-radius: 10px; background: #fff; border: 1px solid #cbd5e1; }
     .chips { display: flex; gap: 6px; padding: 0 10px 8px; overflow-x: auto; background: #fff; align-items: center; }
     .chips button, .chips a { flex: 0 0 auto; border: 1px solid #cbd5e1; background: #f8fafc; color: #111827; text-decoration: none; border-radius: 999px; padding: 6px 10px; font-size: 12px; }
     form { display: flex; gap: 8px; padding: 10px; background: #fff; border-top: 1px solid #e5e7eb; }
@@ -32,7 +31,7 @@
 </head>
 <body>
   <header>
-    <span>도화 가족 AI (0원 캔버스+계산)</span>
+    <span>도화 가족 AI (0원 대화형)</span>
     <div class="actions">
       <button type="button" id="padBtn">직접 그리기</button>
       <button type="button" id="memoListBtn">메모함</button>
@@ -41,23 +40,21 @@
   </header>
   <div id="chat"></div>
   <div class="chips">
+    <button type="button" data-send="안녕">안녕</button>
+    <button type="button" data-send="오늘 좀 지쳐">지쳐</button>
     <button type="button" data-send="그려줘 풍경">풍경</button>
-    <button type="button" data-send="그려줘 꽃밭">꽃밭</button>
-    <button type="button" data-send="그려줘 밤하늘">밤하늘</button>
-    <button type="button" data-send="그려줘 무지개">무지개</button>
     <button type="button" data-send="10% 할인 48000">할인계산</button>
-    <button type="button" data-send="3만 + 5천 * 2">단위계산</button>
     <button type="button" data-q="찾아줘 ">위키</button>
     <a href="https://gemini.google.com/" target="_blank" rel="noopener">Gemini</a>
   </div>
   <form id="form">
-    <input id="input" placeholder="계산식, '그려줘 풍경', '메모 ...'" autocomplete="off" />
+    <input id="input" placeholder="대화하거나 계산·그림·메모를 해보세요" autocomplete="off" />
     <button class="send" type="submit">전송</button>
   </form>
 
   <div id="padModal">
     <div class="padBox">
-      <strong>도화 그림판 (손가락으로 그려보세요)</strong>
+      <strong>도화 그림판</strong>
       <div class="padTools">
         <input type="color" id="penColor" value="#111827" />
         <input type="range" id="penSize" min="2" max="16" value="4" />
@@ -70,8 +67,9 @@
   </div>
 
   <script>
-    const KEY = 'dohwa_chat_v7';
+    const KEY = 'dohwa_chat_v8';
     const MEMO_KEY = 'dohwa_memos_v1';
+    const CTX_KEY = 'dohwa_ctx_v1';
     const chat = document.getElementById('chat');
     const form = document.getElementById('form');
     const input = document.getElementById('input');
@@ -80,9 +78,11 @@
     const pctx = drawPad.getContext('2d');
 
     const load = () => JSON.parse(localStorage.getItem(KEY) || '[]');
-    const save = (list) => localStorage.setItem(KEY, JSON.stringify(list.slice(-100)));
+    const save = (list) => localStorage.setItem(KEY, JSON.stringify(list.slice(-120)));
     const loadMemos = () => JSON.parse(localStorage.getItem(MEMO_KEY) || '[]');
     const saveMemos = (m) => localStorage.setItem(MEMO_KEY, JSON.stringify(m));
+    const loadCtx = () => JSON.parse(localStorage.getItem(CTX_KEY) || '{}');
+    const saveCtx = (c) => localStorage.setItem(CTX_KEY, JSON.stringify(c));
 
     function drawScene(scene) {
       const c = document.createElement('canvas');
@@ -93,7 +93,6 @@
       ctx.fillRect(0, 0, 320, 140);
       ctx.fillStyle = night ? '#1e293b' : '#86efac';
       ctx.fillRect(0, 140, 320, 60);
-
       if (night) {
         ctx.fillStyle = '#fef08a';
         ctx.beginPath(); ctx.arc(265, 42, 18, 0, Math.PI * 2); ctx.fill();
@@ -103,21 +102,18 @@
         ctx.fillStyle = '#fde047';
         ctx.beginPath(); ctx.arc(270, 40, 22, 0, Math.PI * 2); ctx.fill();
       }
-
       if (/무지개/.test(scene)) {
         ['#ef4444','#f97316','#eab308','#22c55e','#3b82f6','#8b5cf6'].forEach((col, i) => {
           ctx.strokeStyle = col; ctx.lineWidth = 6;
           ctx.beginPath(); ctx.arc(160, 155, 110 - i * 7, Math.PI, 0); ctx.stroke();
         });
       }
-
       if (/집|풍경/.test(scene)) {
         ctx.fillStyle = '#fef3c7'; ctx.fillRect(110, 96, 86, 52);
         ctx.fillStyle = '#f87171';
         ctx.beginPath(); ctx.moveTo(98, 98); ctx.lineTo(153, 56); ctx.lineTo(208, 98); ctx.closePath(); ctx.fill();
         ctx.fillStyle = '#b45309'; ctx.fillRect(142, 116, 22, 32);
       }
-
       if (/꽃|꽃밭|풍경/.test(scene)) {
         [48, 86, 232, 274].forEach((x, idx) => {
           const y = 158 + (idx % 2) * 14;
@@ -149,7 +145,7 @@
       const list = load();
       chat.innerHTML = '';
       if (!list.length) {
-        addDom({ text: '안녕! "그려줘 풍경/꽃밭/밤하늘/무지개", "직접 그리기", "10% 할인 48000", "3만 + 5천 * 2"를 써봐.', who: 'bot' });
+        addDom({ text: '안녕! 요즘 대화처럼 주고받는 0원 도화야. 기분 얘기해도 되고, "10% 할인 48000"이나 "그려줘 풍경"도 돼.', who: 'bot' });
         return;
       }
       list.forEach(addDom);
@@ -163,22 +159,19 @@
         const rate = parseFloat(disc[1]);
         const price = parseFloat(disc[2].replace(/,/g, ''));
         const saved = price * rate / 100;
-        return `${price.toLocaleString()}원의 ${rate}% 할인은 ${(price - saved).toLocaleString()}원 (${saved.toLocaleString()}원 절약)`;
+        return `${price.toLocaleString()}원의 ${rate}% 할인은 ${(price - saved).toLocaleString()}원 (${saved.toLocaleString()}원 절약)이야. 다른 금액도 비교해볼까?`;
       }
-      let expr = t
-        .replace(/,/g, '')
+      let expr = t.replace(/,/g, '')
         .replace(/(\d+(?:\.\d+)?)\s*억/g, (_, n) => `(${n}*100000000)`)
         .replace(/(\d+(?:\.\d+)?)\s*만/g, (_, n) => `(${n}*10000)`)
         .replace(/(\d+(?:\.\d+)?)\s*천/g, (_, n) => `(${n}*1000)`)
         .replace(/×/g, '*').replace(/÷/g, '/').replace(/\^/g, '**')
-        .replace(/sqrt\(([^)]+)\)/gi, 'Math.sqrt($1)')
-        .replace(/원/g, '');
+        .replace(/sqrt\(([^)]+)\)/gi, 'Math.sqrt($1)').replace(/원/g, '');
       if (!/^[0-9+\-*/().\s*Mathsqrt]+$/i.test(expr) || !/[+\-*/]/.test(expr)) return null;
       try {
         const val = Function('"use strict"; return (' + expr + ')')();
         if (typeof val !== 'number' || !Number.isFinite(val)) return null;
-        const rounded = Math.round(val * 1000000) / 1000000;
-        return `계산 결과: ${rounded.toLocaleString()}`;
+        return `계산 결과는 ${Math.round(val * 1e6) / 1e6} 이야. 이 값에 더할 게 있어?`;
       } catch { return null; }
     }
 
@@ -187,7 +180,58 @@
       if (!res.ok) throw new Error();
       const data = await res.json();
       if (!data.extract) throw new Error();
-      return `${data.title} 요약:\n${data.extract.slice(0, 320)}...`;
+      return `${data.title} 요약이야:\n${data.extract.slice(0, 300)}...\n더 궁금한 키워드가 있어?`;
+    }
+
+    function replyTurn(raw) {
+      const t = raw.trim();
+      const ctx = loadCtx();
+
+      // 직전 질문에 대한 짧은 호응 처리
+      if (ctx.pendingMemoText && /^(응|어|그래|좋아|해줘|남겨|저장)/.test(t)) {
+        const memos = loadMemos();
+        memos.push(ctx.pendingMemoText);
+        saveMemos(memos);
+        saveCtx({});
+        return { text: `메모함에 넣었어 (${memos.length}번): "${ctx.pendingMemoText}". 이제 뭐 할까?` };
+      }
+      if (ctx.pendingMemoText && /^(아니|됐어|패스|말자)/.test(t)) {
+        saveCtx({});
+        return { text: '알겠어, 메모는 건너뛸게. 그냥 수다 떨까, 그림 볼까?' };
+      }
+
+      if (t === '오늘 할 일' || t === '메모함') {
+        const m = loadMemos();
+        return { text: m.length ? '지금 메모:\n' + m.map((x, i) => `${i + 1}. ${x}`).join('\n') : '아직 메모가 비어 있어. 한 줄만 말해볼래?' };
+      }
+      if (t.startsWith('메모 ')) {
+        const memo = t.slice(3).trim();
+        const m = loadMemos(); m.push(memo); saveMemos(m);
+        return { text: `적어뒀어: "${memo}". 알람은 없지만 언제든 "메모함"으로 꺼내줄게.` };
+      }
+      if (/그려|그림|풍경|꽃밭|밤하늘|무지개|집|별|달/.test(t)) {
+        return { text: `"${t}" 느낌으로 그려봤어. 색이나 분위기 바꾸고 싶으면 "밤하늘"처럼 말해줘!`, img: drawScene(t) };
+      }
+      const calcRes = smartCalc(t);
+      if (calcRes) return { text: calcRes };
+
+      if (/안녕|하이|반가|도화/.test(t)) {
+        return { text: '안녕! 오늘 하루는 좀 어땠어? 바빴어, 아니면 좀 여유 있었어?' };
+      }
+      if (/힘들|지쳐|피곤|짜증|속상|우울/.test(t)) {
+        saveCtx({ pendingMemoText: t });
+        return { text: '그 말 들으니 마음이 쓰이네. 오늘 제일 버거웠던 일 하나만 꼽자면 뭐야? (원하면 "응" 해서 메모에 남겨둘게.)' };
+      }
+      if (/고마|잘했|최고|좋네/.test(t)) {
+        return { text: '칭찬 고마워! 다음엔 또 뭘 같이 해볼까?' };
+      }
+      if (t.endsWith('?') || t.endsWith('？') || /뭐|어디|언제|왜|어때/.test(t)) {
+        saveCtx({ pendingMemoText: t });
+        return { text: `"${t}"는 0원 모드라 실시간 답을 단정하긴 어려워. 일단 메모에 담아둘까? ("응" / "아니")` };
+      }
+
+      saveCtx({ pendingMemoText: t });
+      return { text: `"${t}" 얘기구나. 흘려보낼까, 아니면 "응" 해서 메모에 적어둘까?` };
     }
 
     async function sendText(text) {
@@ -197,35 +241,19 @@
       list.push({ text: clean, who: 'me' });
       save(list); render();
 
-      if (clean === '오늘 할 일' || clean === '메모함') {
-        const m = loadMemos();
-        list.push({ text: m.length ? m.map((x, i) => `${i + 1}. ${x}`).join('\n') : '저장된 메모가 없어요.', who: 'bot' });
-        save(list); render(); return;
+      const turn = replyTurn(clean);
+      if (!turn.img && (clean.startsWith('찾아줘 ') || (clean.endsWith('?') && clean.length <= 24))) {
+        try {
+          const q = clean.startsWith('찾아줘 ') ? clean.slice(4) : clean.replace(/\?+$/, '');
+          list.push({ text: await searchWiki(q), who: 'bot' });
+          save(list); render(); return;
+        } catch {}
       }
-      if (clean.startsWith('메모 ')) {
-        const m = loadMemos(); m.push(clean.slice(3).trim()); saveMemos(m);
-        list.push({ text: `저장했어요 (${m.length}번): ${clean.slice(3).trim()}`, who: 'bot' });
-        save(list); render(); return;
-      }
-      if (/그려|그림|풍경|꽃밭|밤하늘|무지개|집|별|달/.test(clean)) {
-        list.push({ text: `"${clean}" 캔버스 그림이에요.`, who: 'bot', img: drawScene(clean) });
-        save(list); render(); return;
-      }
-      const calcRes = smartCalc(clean);
-      if (calcRes) {
-        list.push({ text: calcRes, who: 'bot' });
-        save(list); render(); return;
-      }
-      try {
-        const q = clean.startsWith('찾아줘 ') ? clean.slice(4) : clean;
-        list.push({ text: await searchWiki(q), who: 'bot' });
-      } catch {
-        list.push({ text: `"${clean}"는 위키에서 못 찾았어요. 직접 그리거나 계산식을 넣어보세요.`, who: 'bot' });
-      }
+      list.push({ text: turn.text, who: 'bot', img: turn.img || null });
       save(list); render();
     }
 
-    // 그림판 이벤트
+    // 그림판
     let drawing = false;
     const pos = (e) => {
       const r = drawPad.getBoundingClientRect();
@@ -238,8 +266,7 @@
       const p = pos(e);
       pctx.strokeStyle = document.getElementById('penColor').value;
       pctx.lineWidth = document.getElementById('penSize').value;
-      pctx.lineCap = 'round';
-      pctx.lineTo(p.x, p.y); pctx.stroke();
+      pctx.lineCap = 'round'; pctx.lineTo(p.x, p.y); pctx.stroke();
     };
     const endDraw = () => { drawing = false; };
     ['mousedown','touchstart'].forEach(ev => drawPad.addEventListener(ev, startDraw, { passive: false }));
@@ -251,7 +278,7 @@
     document.getElementById('clearPad').onclick = () => pctx.clearRect(0, 0, drawPad.width, drawPad.height);
     document.getElementById('savePad').onclick = () => {
       const list = load();
-      list.push({ text: '내가 그린 그림', who: 'bot', img: drawPad.toDataURL('image/png') });
+      list.push({ text: '직접 그린 그림이야. 어때?', who: 'bot', img: drawPad.toDataURL('image/png') });
       save(list); render(); padModal.classList.remove('open');
     };
 
@@ -260,7 +287,7 @@
       b.addEventListener('click', () => b.dataset.send ? sendText(b.dataset.send) : (input.value = b.dataset.q, input.focus()));
     });
     document.getElementById('memoListBtn').onclick = () => sendText('오늘 할 일');
-    document.getElementById('reset').onclick = () => { localStorage.removeItem(KEY); render(); };
+    document.getElementById('reset').onclick = () => { localStorage.removeItem(KEY); localStorage.removeItem(CTX_KEY); render(); };
 
     render();
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
