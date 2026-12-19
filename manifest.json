@@ -1,0 +1,9 @@
+{
+  "name": "도화 AI",
+  "short_name": "도화 AI",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#111827",
+  "icons": []
+}
