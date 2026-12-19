@@ -13,219 +13,255 @@
     header .actions { display: flex; gap: 6px; }
     header button { background: #374151; color: #fff; border: 0; border-radius: 8px; padding: 6px 10px; font-size: 12px; }
     #chat { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-    .msg { max-width: 84%; padding: 10px 14px; border-radius: 14px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+    .msg { max-width: 88%; padding: 10px 14px; border-radius: 14px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
     .me { background: #111827; color: #fff; align-self: flex-end; }
     .bot { background: #e5e7eb; color: #111827; align-self: flex-start; }
-    .bot svg { display: block; width: 190px; height: auto; margin-top: 6px; }
+    .bot canvas, .bot svg { display: block; width: 100%; max-width: 280px; height: auto; margin-top: 8px; border-radius: 10px; background: #fff; border: 1px solid #cbd5e1; }
     .chips { display: flex; gap: 6px; padding: 0 10px 8px; overflow-x: auto; background: #fff; align-items: center; }
     .chips button, .chips a { flex: 0 0 auto; border: 1px solid #cbd5e1; background: #f8fafc; color: #111827; text-decoration: none; border-radius: 999px; padding: 6px 10px; font-size: 12px; }
     form { display: flex; gap: 8px; padding: 10px; background: #fff; border-top: 1px solid #e5e7eb; }
     input { flex: 1; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 16px; }
     button.send { padding: 0 16px; border: 0; border-radius: 10px; background: #111827; color: #fff; font-weight: bold; }
+    #padModal { position: fixed; inset: 0; background: rgba(15,23,42,.65); display: none; align-items: center; justify-content: center; padding: 14px; z-index: 50; }
+    #padModal.open { display: flex; }
+    .padBox { width: 100%; max-width: 380px; background: #fff; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .padTools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .padTools button { border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 8px; padding: 6px 10px; font-size: 12px; }
+    #drawPad { width: 100%; height: 240px; border: 1px solid #94a3b8; border-radius: 12px; touch-action: none; background: #fff; }
   </style>
 </head>
 <body>
   <header>
-    <span>도화 가족 AI (0원 도형+메모)</span>
+    <span>도화 가족 AI (0원 캔버스+계산)</span>
     <div class="actions">
+      <button type="button" id="padBtn">직접 그리기</button>
       <button type="button" id="memoListBtn">메모함</button>
-      <button type="button" id="reset">대화 지우기</button>
+      <button type="button" id="reset">지우기</button>
     </div>
   </header>
   <div id="chat"></div>
   <div class="chips">
-    <button type="button" data-send="그려줘 나비">나비</button>
-    <button type="button" data-send="그려줘 집">집</button>
-    <button type="button" data-send="그려줘 하트">하트</button>
-    <button type="button" data-send="그려줘 별">별</button>
-    <button type="button" data-send="그려줘 꽃">꽃</button>
-    <button type="button" data-send="그려줘 강아지">강아지</button>
-    <button type="button" data-send="도형 목록">도형 목록</button>
+    <button type="button" data-send="그려줘 풍경">풍경</button>
+    <button type="button" data-send="그려줘 꽃밭">꽃밭</button>
+    <button type="button" data-send="그려줘 밤하늘">밤하늘</button>
+    <button type="button" data-send="그려줘 무지개">무지개</button>
+    <button type="button" data-send="10% 할인 48000">할인계산</button>
+    <button type="button" data-send="3만 + 5천 * 2">단위계산</button>
     <button type="button" data-q="찾아줘 ">위키</button>
     <a href="https://gemini.google.com/" target="_blank" rel="noopener">Gemini</a>
   </div>
   <form id="form">
-    <input id="input" placeholder="예: 그려줘 하트, 그려줘 세모, 메모 장보기" autocomplete="off" />
+    <input id="input" placeholder="계산식, '그려줘 풍경', '메모 ...'" autocomplete="off" />
     <button class="send" type="submit">전송</button>
   </form>
+
+  <div id="padModal">
+    <div class="padBox">
+      <strong>도화 그림판 (손가락으로 그려보세요)</strong>
+      <div class="padTools">
+        <input type="color" id="penColor" value="#111827" />
+        <input type="range" id="penSize" min="2" max="16" value="4" />
+        <button type="button" id="clearPad">초기화</button>
+        <button type="button" id="savePad">채팅에 넣기</button>
+        <button type="button" id="closePad">닫기</button>
+      </div>
+      <canvas id="drawPad" width="350" height="240"></canvas>
+    </div>
+  </div>
+
   <script>
-    const KEY = 'dohwa_chat_v6';
+    const KEY = 'dohwa_chat_v7';
     const MEMO_KEY = 'dohwa_memos_v1';
     const chat = document.getElementById('chat');
     const form = document.getElementById('form');
     const input = document.getElementById('input');
-    const resetBtn = document.getElementById('reset');
-    const memoListBtn = document.getElementById('memoListBtn');
-
-    const SHAPES = {
-      butterfly: {
-        label: '나비',
-        svg: `<svg viewBox="0 0 220 150" xmlns="http://www.w3.org/2000/svg"><path d="M106 74 C60 16, 12 36, 28 84 C38 112, 76 106, 106 86 Z" fill="#93c5fd" stroke="#1e3a8a" stroke-width="3"/><path d="M114 74 C160 16, 208 36, 192 84 C182 112, 144 106, 114 86 Z" fill="#93c5fd" stroke="#1e3a8a" stroke-width="3"/><path d="M106 86 C72 94, 52 132, 82 138 C100 142, 108 114, 108 94 Z" fill="#fde68a" stroke="#92400e" stroke-width="3"/><path d="M114 86 C148 94, 168 132, 138 138 C120 142, 112 114, 112 94 Z" fill="#fde68a" stroke="#92400e" stroke-width="3"/><circle cx="64" cy="68" r="10" fill="#fff" opacity="0.85"/><circle cx="156" cy="68" r="10" fill="#fff" opacity="0.85"/><ellipse cx="110" cy="86" rx="6" ry="34" fill="#111827"/><path d="M107 53 Q94 28 82 26" fill="none" stroke="#111827" stroke-width="3" stroke-linecap="round"/><path d="M113 53 Q126 28 138 26" fill="none" stroke="#111827" stroke-width="3" stroke-linecap="round"/></svg>`
-      },
-      house: {
-        label: '집',
-        svg: `<svg viewBox="0 0 220 160" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="128" width="220" height="32" fill="#bbf7d0"/><rect x="52" y="74" width="116" height="58" fill="#fef3c7" stroke="#92400e" stroke-width="3"/><polygon points="38,78 110,24 182,78" fill="#f87171" stroke="#7f1d1d" stroke-width="3"/><rect x="96" y="96" width="28" height="36" rx="3" fill="#b45309" stroke="#78350f" stroke-width="2.5"/><rect x="64" y="88" width="22" height="22" rx="2" fill="#bae6fd" stroke="#0369a1" stroke-width="2"/><rect x="134" y="88" width="22" height="22" rx="2" fill="#bae6fd" stroke="#0369a1" stroke-width="2"/><circle cx="186" cy="34" r="14" fill="#fde047"/></svg>`
-      },
-      heart: {
-        label: '하트',
-        svg: `<svg viewBox="0 0 180 160" xmlns="http://www.w3.org/2000/svg"><path d="M90 142 C20 96, 14 40, 52 28 C72 22, 85 35, 90 46 C95 35, 108 22, 128 28 C166 40, 160 96, 90 142 Z" fill="#fb7185" stroke="#9f1239" stroke-width="4"/></svg>`
-      },
-      star: {
-        label: '별',
-        svg: `<svg viewBox="0 0 180 170" xmlns="http://www.w3.org/2000/svg"><polygon points="90,14 114,62 167,69 128,106 138,158 90,133 42,158 52,106 13,69 66,62" fill="#facc15" stroke="#a16207" stroke-width="4" stroke-linejoin="round"/></svg>`
-      },
-      flower: {
-        label: '꽃',
-        svg: `<svg viewBox="0 0 180 180" xmlns="http://www.w3.org/2000/svg"><line x1="90" y1="100" x2="90" y2="170" stroke="#16a34a" stroke-width="6"/><circle cx="90" cy="52" r="24" fill="#f9a8d4"/><circle cx="126" cy="78" r="24" fill="#f9a8d4"/><circle cx="112" cy="118" r="24" fill="#f9a8d4"/><circle cx="68" cy="118" r="24" fill="#f9a8d4"/><circle cx="54" cy="78" r="24" fill="#f9a8d4"/><circle cx="90" cy="88" r="20" fill="#fde047" stroke="#ca8a04" stroke-width="3"/></svg>`
-      },
-      circle: {
-        label: '원',
-        svg: `<svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg"><circle cx="80" cy="80" r="56" fill="#60a5fa" stroke="#1d4ed8" stroke-width="5"/></svg>`
-      },
-      square: {
-        label: '네모',
-        svg: `<svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg"><rect x="26" y="26" width="108" height="108" rx="10" fill="#34d399" stroke="#047857" stroke-width="5"/></svg>`
-      },
-      triangle: {
-        label: '세모',
-        svg: `<svg viewBox="0 0 180 160" xmlns="http://www.w3.org/2000/svg"><polygon points="90,20 162,142 18,142" fill="#c084fc" stroke="#6b21a8" stroke-width="5" stroke-linejoin="round"/></svg>`
-      },
-      cloud: {
-        label: '구름',
-        svg: `<svg viewBox="0 0 220 130" xmlns="http://www.w3.org/2000/svg"><path d="M56 104 H168 A30 30 0 0 0 172 44 A42 42 0 0 0 92 36 A32 32 0 0 0 56 104 Z" fill="#e0f2fe" stroke="#0284c7" stroke-width="4" stroke-linejoin="round"/></svg>`
-      },
-      dog: {
-        label: '강아지',
-        svg: `<svg viewBox="0 0 200 170" xmlns="http://www.w3.org/2000/svg"><ellipse cx="52" cy="76" rx="20" ry="36" fill="#d97706" stroke="#78350f" stroke-width="3"/><ellipse cx="148" cy="76" rx="20" ry="36" fill="#d97706" stroke="#78350f" stroke-width="3"/><circle cx="100" cy="88" r="50" fill="#fef3c7" stroke="#78350f" stroke-width="3.5"/><circle cx="80" cy="78" r="6" fill="#111827"/><circle cx="120" cy="78" r="6" fill="#111827"/><ellipse cx="100" cy="96" rx="9" ry="6" fill="#111827"/><path d="M84 112 Q100 126 116 112" fill="none" stroke="#111827" stroke-width="3.5" stroke-linecap="round"/></svg>`
-      }
-    };
-
-    const SHAPE_RULES = [
-      { key: 'butterfly', re: /나비/ },
-      { key: 'house', re: /집/ },
-      { key: 'heart', re: /하트|심장/ },
-      { key: 'star', re: /별/ },
-      { key: 'flower', re: /꽃/ },
-      { key: 'dog', re: /강아지|멍멍|찹쌀/ },
-      { key: 'cloud', re: /구름/ },
-      { key: 'circle', re: /원|동그라미/ },
-      { key: 'square', re: /네모|사각형|정사각형/ },
-      { key: 'triangle', re: /세모|삼각형/ }
-    ];
+    const padModal = document.getElementById('padModal');
+    const drawPad = document.getElementById('drawPad');
+    const pctx = drawPad.getContext('2d');
 
     const load = () => JSON.parse(localStorage.getItem(KEY) || '[]');
-    const save = (list) => localStorage.setItem(KEY, JSON.stringify(list.slice(-120)));
+    const save = (list) => localStorage.setItem(KEY, JSON.stringify(list.slice(-100)));
     const loadMemos = () => JSON.parse(localStorage.getItem(MEMO_KEY) || '[]');
     const saveMemos = (m) => localStorage.setItem(MEMO_KEY, JSON.stringify(m));
 
-    const addDom = (item) => {
+    function drawScene(scene) {
+      const c = document.createElement('canvas');
+      c.width = 320; c.height = 200;
+      const ctx = c.getContext('2d');
+      const night = /밤|별|달/.test(scene);
+      ctx.fillStyle = night ? '#0f172a' : '#bae6fd';
+      ctx.fillRect(0, 0, 320, 140);
+      ctx.fillStyle = night ? '#1e293b' : '#86efac';
+      ctx.fillRect(0, 140, 320, 60);
+
+      if (night) {
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath(); ctx.arc(265, 42, 18, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff';
+        [[40,35],[90,60],[150,28],[210,55],[120,95]].forEach(([x,y]) => { ctx.fillRect(x,y,3,3); });
+      } else {
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath(); ctx.arc(270, 40, 22, 0, Math.PI * 2); ctx.fill();
+      }
+
+      if (/무지개/.test(scene)) {
+        ['#ef4444','#f97316','#eab308','#22c55e','#3b82f6','#8b5cf6'].forEach((col, i) => {
+          ctx.strokeStyle = col; ctx.lineWidth = 6;
+          ctx.beginPath(); ctx.arc(160, 155, 110 - i * 7, Math.PI, 0); ctx.stroke();
+        });
+      }
+
+      if (/집|풍경/.test(scene)) {
+        ctx.fillStyle = '#fef3c7'; ctx.fillRect(110, 96, 86, 52);
+        ctx.fillStyle = '#f87171';
+        ctx.beginPath(); ctx.moveTo(98, 98); ctx.lineTo(153, 56); ctx.lineTo(208, 98); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#b45309'; ctx.fillRect(142, 116, 22, 32);
+      }
+
+      if (/꽃|꽃밭|풍경/.test(scene)) {
+        [48, 86, 232, 274].forEach((x, idx) => {
+          const y = 158 + (idx % 2) * 14;
+          ctx.strokeStyle = '#16a34a'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 22); ctx.stroke();
+          ctx.fillStyle = idx % 2 ? '#f472b6' : '#fb923c';
+          ctx.beginPath(); ctx.arc(x, y - 24, 9, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fde047';
+          ctx.beginPath(); ctx.arc(x, y - 24, 4, 0, Math.PI * 2); ctx.fill();
+        });
+      }
+      return c.toDataURL('image/png');
+    }
+
+    function addDom(item) {
       const div = document.createElement('div');
       div.className = 'msg ' + item.who;
       div.appendChild(document.createTextNode(item.text));
-      if (item.shape && SHAPES[item.shape]) {
-        const wrap = document.createElement('div');
-        wrap.innerHTML = SHAPES[item.shape].svg;
-        div.appendChild(wrap.firstElementChild);
+      if (item.img) {
+        const img = document.createElement('img');
+        img.src = item.img;
+        img.style.cssText = 'display:block;width:100%;max-width:280px;border-radius:10px;margin-top:8px;border:1px solid #cbd5e1;';
+        div.appendChild(img);
       }
       chat.appendChild(div);
-    };
+    }
 
-    const render = () => {
+    function render() {
       const list = load();
       chat.innerHTML = '';
       if (!list.length) {
-        addDom({ text: '안녕! 나비·집·하트·별·꽃·강아지·구름·원·네모·세모까지 다 그릴 수 있어.', who: 'bot' });
+        addDom({ text: '안녕! "그려줘 풍경/꽃밭/밤하늘/무지개", "직접 그리기", "10% 할인 48000", "3만 + 5천 * 2"를 써봐.', who: 'bot' });
         return;
       }
       list.forEach(addDom);
       chat.scrollTop = chat.scrollHeight;
-    };
+    }
 
-    const tryCalc = (t) => {
-      const clean = t.replace(/,/g, '').replace(/x/gi, '*').replace(/÷/g, '/');
-      if (!/^[0-9+\-*/().\s]+$/.test(clean) || !/[+\-*/]/.test(clean)) return null;
-      try {
-        const val = Function('"use strict"; return (' + clean + ')')();
-        return Number.isFinite(val) ? '계산 결과는 ' + val + ' 이야.' : null;
-      } catch { return null; }
-    };
-
-    const searchWiki = async (query) => {
-      const q = encodeURIComponent(query.trim());
-      const res = await fetch(`https://ko.wikipedia.org/api/rest_v1/page/summary/${q}`);
-      if (!res.ok) throw new Error('not found');
-      const data = await res.json();
-      if (!data.extract) throw new Error('empty');
-      return `${data.title} 요약:\n${data.extract.slice(0, 320)}${data.extract.length > 320 ? '...' : ''}`;
-    };
-
-    const replyLocal = (raw) => {
+    function smartCalc(raw) {
       const t = raw.trim();
-      if (t === '도형 목록' || t === '도움말') {
-        const names = Object.values(SHAPES).map((s) => s.label).join(', ');
-        return { text: `그릴 수 있는 도형: ${names}\n예: "그려줘 세모", "하트 그려줘"\n메모: "메모 내용", "메모 지우기 1", "오늘 할 일"` };
+      const disc = t.match(/(\d+(?:\.\d+)?)\s*%\s*할인\s*([0-9,]+)/);
+      if (disc) {
+        const rate = parseFloat(disc[1]);
+        const price = parseFloat(disc[2].replace(/,/g, ''));
+        const saved = price * rate / 100;
+        return `${price.toLocaleString()}원의 ${rate}% 할인은 ${(price - saved).toLocaleString()}원 (${saved.toLocaleString()}원 절약)`;
       }
-      if (/그려|그림|도형|보여/.test(t) || Object.values(SHAPES).some((s) => t === s.label)) {
-        const hit = SHAPE_RULES.find((r) => r.re.test(t));
-        if (hit) return { text: `${SHAPES[hit.key].label} 그려봤어!`, shape: hit.key };
-      }
-      if (t.startsWith('메모 ') && !t.startsWith('메모 지우기')) {
-        const memo = t.slice(3).trim();
-        if (!memo) return { text: '메모 뒤에 내용을 적어줘!' };
-        const memos = loadMemos(); memos.push(memo); saveMemos(memos);
-        return { text: `저장했어! (${memos.length}번째) "${memo}"` };
-      }
-      if (t.startsWith('메모 지우기')) {
-        const idx = parseInt(t.replace('메모 지우기', '').trim(), 10) - 1;
-        const memos = loadMemos();
-        if (isNaN(idx) || idx < 0 || idx >= memos.length) return { text: '예: 메모 지우기 1' };
-        const removed = memos.splice(idx, 1)[0]; saveMemos(memos);
-        return { text: `지웠어: "${removed}"` };
-      }
-      if (t === '오늘 할 일' || t === '메모함') {
-        const memos = loadMemos();
-        return { text: memos.length ? '저장된 메모:\n' + memos.map((m, i) => `${i + 1}. ${m}`).join('\n') : '저장된 메모가 없어.' };
-      }
-      const calc = tryCalc(t);
-      if (calc) return { text: calc };
-      if (/안녕|하이|반가|도화야/.test(t)) return { text: '안녕! 도화 여기 있어. 어떤 도형이나 메모를 꺼내볼까?' };
-      return null;
-    };
+      let expr = t
+        .replace(/,/g, '')
+        .replace(/(\d+(?:\.\d+)?)\s*억/g, (_, n) => `(${n}*100000000)`)
+        .replace(/(\d+(?:\.\d+)?)\s*만/g, (_, n) => `(${n}*10000)`)
+        .replace(/(\d+(?:\.\d+)?)\s*천/g, (_, n) => `(${n}*1000)`)
+        .replace(/×/g, '*').replace(/÷/g, '/').replace(/\^/g, '**')
+        .replace(/sqrt\(([^)]+)\)/gi, 'Math.sqrt($1)')
+        .replace(/원/g, '');
+      if (!/^[0-9+\-*/().\s*Mathsqrt]+$/i.test(expr) || !/[+\-*/]/.test(expr)) return null;
+      try {
+        const val = Function('"use strict"; return (' + expr + ')')();
+        if (typeof val !== 'number' || !Number.isFinite(val)) return null;
+        const rounded = Math.round(val * 1000000) / 1000000;
+        return `계산 결과: ${rounded.toLocaleString()}`;
+      } catch { return null; }
+    }
 
-    const sendText = async (text) => {
+    async function searchWiki(query) {
+      const res = await fetch(`https://ko.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(query.trim())}`);
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      if (!data.extract) throw new Error();
+      return `${data.title} 요약:\n${data.extract.slice(0, 320)}...`;
+    }
+
+    async function sendText(text) {
       const clean = text.trim();
       if (!clean) return;
       const list = load();
       list.push({ text: clean, who: 'me' });
-      save(list);
-      render();
+      save(list); render();
 
-      const local = replyLocal(clean);
-      if (local) {
-        list.push({ text: local.text, who: 'bot', shape: local.shape || null });
+      if (clean === '오늘 할 일' || clean === '메모함') {
+        const m = loadMemos();
+        list.push({ text: m.length ? m.map((x, i) => `${i + 1}. ${x}`).join('\n') : '저장된 메모가 없어요.', who: 'bot' });
         save(list); render(); return;
       }
-
-      const query = clean.startsWith('찾아줘 ') ? clean.slice(4).trim() : clean;
-      try {
-        const summary = await searchWiki(query);
-        list.push({ text: summary, who: 'bot' });
-      } catch {
-        list.push({ text: `"${clean}"는 위키에서 못 찾았어. "도형 목록"을 눌러서 도형을 불러봐!`, who: 'bot' });
+      if (clean.startsWith('메모 ')) {
+        const m = loadMemos(); m.push(clean.slice(3).trim()); saveMemos(m);
+        list.push({ text: `저장했어요 (${m.length}번): ${clean.slice(3).trim()}`, who: 'bot' });
+        save(list); render(); return;
       }
-      save(list);
-      render();
+      if (/그려|그림|풍경|꽃밭|밤하늘|무지개|집|별|달/.test(clean)) {
+        list.push({ text: `"${clean}" 캔버스 그림이에요.`, who: 'bot', img: drawScene(clean) });
+        save(list); render(); return;
+      }
+      const calcRes = smartCalc(clean);
+      if (calcRes) {
+        list.push({ text: calcRes, who: 'bot' });
+        save(list); render(); return;
+      }
+      try {
+        const q = clean.startsWith('찾아줘 ') ? clean.slice(4) : clean;
+        list.push({ text: await searchWiki(q), who: 'bot' });
+      } catch {
+        list.push({ text: `"${clean}"는 위키에서 못 찾았어요. 직접 그리거나 계산식을 넣어보세요.`, who: 'bot' });
+      }
+      save(list); render();
+    }
+
+    // 그림판 이벤트
+    let drawing = false;
+    const pos = (e) => {
+      const r = drawPad.getBoundingClientRect();
+      const pt = e.touches ? e.touches[0] : e;
+      return { x: (pt.clientX - r.left) * (drawPad.width / r.width), y: (pt.clientY - r.top) * (drawPad.height / r.height) };
+    };
+    const startDraw = (e) => { drawing = true; const p = pos(e); pctx.beginPath(); pctx.moveTo(p.x, p.y); };
+    const moveDraw = (e) => {
+      if (!drawing) return; e.preventDefault();
+      const p = pos(e);
+      pctx.strokeStyle = document.getElementById('penColor').value;
+      pctx.lineWidth = document.getElementById('penSize').value;
+      pctx.lineCap = 'round';
+      pctx.lineTo(p.x, p.y); pctx.stroke();
+    };
+    const endDraw = () => { drawing = false; };
+    ['mousedown','touchstart'].forEach(ev => drawPad.addEventListener(ev, startDraw, { passive: false }));
+    ['mousemove','touchmove'].forEach(ev => drawPad.addEventListener(ev, moveDraw, { passive: false }));
+    ['mouseup','touchend','mouseleave'].forEach(ev => drawPad.addEventListener(ev, endDraw));
+
+    document.getElementById('padBtn').onclick = () => padModal.classList.add('open');
+    document.getElementById('closePad').onclick = () => padModal.classList.remove('open');
+    document.getElementById('clearPad').onclick = () => pctx.clearRect(0, 0, drawPad.width, drawPad.height);
+    document.getElementById('savePad').onclick = () => {
+      const list = load();
+      list.push({ text: '내가 그린 그림', who: 'bot', img: drawPad.toDataURL('image/png') });
+      save(list); render(); padModal.classList.remove('open');
     };
 
     form.addEventListener('submit', (e) => { e.preventDefault(); sendText(input.value); input.value = ''; });
     document.querySelectorAll('.chips button').forEach((b) => {
-      b.addEventListener('click', () => {
-        if (b.dataset.send) sendText(b.dataset.send);
-        else if (b.dataset.q) { input.value = b.dataset.q; input.focus(); }
-      });
+      b.addEventListener('click', () => b.dataset.send ? sendText(b.dataset.send) : (input.value = b.dataset.q, input.focus()));
     });
-    memoListBtn.addEventListener('click', () => sendText('오늘 할 일'));
-    resetBtn.addEventListener('click', () => { localStorage.removeItem(KEY); render(); });
+    document.getElementById('memoListBtn').onclick = () => sendText('오늘 할 일');
+    document.getElementById('reset').onclick = () => { localStorage.removeItem(KEY); render(); };
+
     render();
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   </script>
