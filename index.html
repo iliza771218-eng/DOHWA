@@ -112,3 +112,187 @@
   </script>
 </body>
 </html>
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#111827" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>도화 가족 AI</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: sans-serif; background: #f8fafc; display: flex; flex-direction: column; height: 100dvh; }
+    header { background: #111827; color: #fff; padding: 12px 14px; font-weight: bold; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    header .actions { display: flex; gap: 6px; }
+    header button { background: #374151; color: #fff; border: 0; border-radius: 8px; padding: 6px 10px; font-size: 12px; }
+    #chat { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .msg { max-width: 82%; padding: 10px 14px; border-radius: 14px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+    .me { background: #111827; color: #fff; align-self: flex-end; }
+    .bot { background: #e5e7eb; color: #111827; align-self: flex-start; }
+    .chips { display: flex; gap: 6px; padding: 0 10px 8px; overflow-x: auto; background: #fff; }
+    .chips button { flex: 0 0 auto; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 999px; padding: 6px 10px; font-size: 12px; }
+    form { display: flex; gap: 8px; padding: 10px; background: #fff; border-top: 1px solid #e5e7eb; }
+    input { flex: 1; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 16px; }
+    button.send { padding: 0 16px; border: 0; border-radius: 10px; background: #111827; color: #fff; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <header>
+    <span>도화 가족 AI (0원 대화형)</span>
+    <div class="actions">
+      <button type="button" id="memoListBtn">메모함</button>
+      <button type="button" id="reset">대화 지우기</button>
+    </div>
+  </header>
+  <div id="chat"></div>
+  <div class="chips">
+    <button type="button" data-send="안녕">안녕</button>
+    <button type="button" data-send="오늘 할 일">오늘 할 일</button>
+    <button type="button" data-q="메모 ">메모 쓰기</button>
+    <button type="button" data-send="힘들어">힘들어</button>
+    <button type="button" data-send="도움말">도움말</button>
+  </div>
+  <form id="form">
+    <input id="input" placeholder="대화하거나 메모를 남겨보세요" autocomplete="off" />
+    <button class="send" type="submit">전송</button>
+  </form>
+  <script>
+    const KEY = 'dohwa_chat_v2';
+    const MEMO_KEY = 'dohwa_memos_v1';
+    const chat = document.getElementById('chat');
+    const form = document.getElementById('form');
+    const input = document.getElementById('input');
+    const resetBtn = document.getElementById('reset');
+    const memoListBtn = document.getElementById('memoListBtn');
+
+    const load = () => JSON.parse(localStorage.getItem(KEY) || '[]');
+    const save = (list) => localStorage.setItem(KEY, JSON.stringify(list.slice(-120)));
+    const loadMemos = () => JSON.parse(localStorage.getItem(MEMO_KEY) || '[]');
+    const saveMemos = (m) => localStorage.setItem(MEMO_KEY, JSON.stringify(m));
+
+    const addDom = (text, who) => {
+      const div = document.createElement('div');
+      div.className = 'msg ' + who;
+      div.textContent = text;
+      chat.appendChild(div);
+    };
+
+    const render = () => {
+      const list = load();
+      chat.innerHTML = '';
+      if (!list.length) {
+        addDom('안녕! 나는 0원으로 쓰는 도화야.\n인사·잡담·계산도 하고, "메모 내용"으로 할 일도 챙겨줄게.', 'bot');
+        return;
+      }
+      list.forEach((m) => addDom(m.text, m.who));
+      chat.scrollTop = chat.scrollHeight;
+    };
+
+    const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+    const tryCalc = (t) => {
+      const clean = t.replace(/,/g, '').replace(/x/gi, '*').replace(/÷/g, '/');
+      if (!/^[0-9+\-*/().\s]+$/.test(clean) || !/[+\-*/]/.test(clean)) return null;
+      try {
+        const val = Function('"use strict"; return (' + clean + ')')();
+        return Number.isFinite(val) ? '계산 결과는 ' + val + ' 이야.' : null;
+      } catch {
+        return null;
+      }
+    };
+
+    const replyFor = (raw) => {
+      const t = raw.trim();
+      const lower = t.toLowerCase();
+
+      if (t === '도움말') {
+        return '쓸 수 있는 말:\n• 인사 / 잘 자 / 고마워 / 심심해 / 힘들어\n• 메모 할일내용 (저장)\n• 메모 지우기 1 (번호로 삭제)\n• 오늘 할 일 / 메모함\n• 12500*3 같은 간단 계산';
+      }
+
+      if (t.startsWith('메모 ') && !t.startsWith('메모 지우기')) {
+        const memo = t.slice(3).trim();
+        if (!memo) return '메모 뒤에 내용을 같이 적어줘! 예: 메모 장보기';
+        const memos = loadMemos();
+        memos.push(memo);
+        saveMemos(memos);
+        return '저장했어! (' + memos.length + '번째) "' + memo + '"';
+      }
+
+      if (t.startsWith('메모 지우기')) {
+        const idx = parseInt(t.replace('메모 지우기', '').trim(), 10) - 1;
+        const memos = loadMemos();
+        if (isNaN(idx) || idx < 0 || idx >= memos.length) return '몇 번째 메모를 지울지 적어줘. 예: 메모 지우기 1';
+        const removed = memos.splice(idx, 1)[0];
+        saveMemos(memos);
+        return '지웠어: "' + removed + '"';
+      }
+
+      if (t === '오늘 할 일' || t === '메모함') {
+        const memos = loadMemos();
+        if (!memos.length) return '저장된 메모가 아직 없어. "메모 내용"으로 남겨봐!';
+        return '저장된 메모:\n' + memos.map((m, i) => (i + 1) + '. ' + m).join('\n');
+      }
+
+      const calc = tryCalc(t);
+      if (calc) return calc;
+
+      if (/안녕|하이|헬로|반가|도화야/.test(t)) return pick(['안녕! 오늘 하루 어땠어?', '부르셨어요? 도화 여기 있어요!', '반가워! 뭐부터 얘기할까?']);
+      if (/대화|수다|말해봐|심심/.test(t)) return pick(['좋지! 요즘 제일 신경 쓰이는 일이 있어?', '난 언제든 말동무 돼. 오늘 있었던 일 한 줄만 말해봐!', '가볍게 할 일 정리할까, 그냥 수다 떨까?']);
+      if (/힘들|지쳐|피곤|짜증|우울/.test(t)) return pick(['오늘 진짜 고생 많았어. 잠깐 물 한 잔 마시고 쉬자.', '다 떠안으려 하지 마. 당장 해야 할 것 하나만 메모해둘까?']);
+      if (/고마|감사|최고|잘했/.test(t)) return pick(['별말씀을! 언제든 또 불러줘.', '기분 좋다. 다음엔 더 똑똑하게 챙겨볼게!']);
+      if (/시간|몇시|날짜|오늘/.test(t)) return '지금은 ' + new Date().toLocaleString('ko-KR') + ' 이야.';
+      if (/잘자|굿나잇|자러/.test(t)) return '오늘도 수고 많았어. 푹 자고 내일 봐!';
+      if (t.endsWith('?') || t.endsWith('？') || /뭐|어디|언제|왜|어떻게/.test(t)) {
+        return pick([
+          '그건 내가 인터넷 검색까지는 못 해서 정확히 단정하긴 어려워. 대신 "' + t + '"를 메모해둘까?',
+          '오프라인 0원 모드라 실시간 지식은 약해. 결정해야 할 선택지 두 개만 적어주면 같이 비교해볼게!'
+        ]);
+      }
+
+      return pick([
+        '"' + t + '"라고 했구나. 기억해둘 만한 일이면 "메모 ' + t + '"라고 해줘!',
+        '응, 들었어! "' + t + '" 쪽으로 움직이는 거야, 아니면 그냥 털어놓는 거야?'
+      ]);
+    };
+
+    const sendText = (text) => {
+      const clean = text.trim();
+      if (!clean) return;
+      const list = load();
+      list.push({ text: clean, who: 'me' });
+      list.push({ text: replyFor(clean), who: 'bot' });
+      save(list);
+      render();
+    };
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      sendText(input.value);
+      input.value = '';
+    });
+
+    document.querySelectorAll('.chips button').forEach((b) => {
+      b.addEventListener('click', () => {
+        if (b.dataset.send) {
+          sendText(b.dataset.send);
+        } else if (b.dataset.q) {
+          input.value = b.dataset.q;
+          input.focus();
+        }
+      });
+    });
+
+    memoListBtn.addEventListener('click', () => sendText('오늘 할 일'));
+
+    resetBtn.addEventListener('click', () => {
+      localStorage.removeItem(KEY);
+      render();
+    });
+
+    render();
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  </script>
+</body>
+</html>
+
